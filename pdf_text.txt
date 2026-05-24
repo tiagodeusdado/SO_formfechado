@@ -1,0 +1,407 @@
+Sistemas Operativos 20 26 
+ 
+Page 1 of 9 
+ 
+Universidade da Beira Interior  
+Sistemas Operativos  
+Projeto 2 º Semestre – 2026 
+ 
+Título: Simulador de Gestão de Processos  
+Escalonamento e Gestão de Memoria  
+Vers ão 1   10/5/2026 
+ 
+OBJETIVOS  
+ 
+O objetivo  deste trabalho é o desenvolvimento de u ma aplicação que simule o 
+funcionamento das operações de gestão e execução de processos por um sistema operativ o 
+incluindo  as operações de escalonamento do CPU, criação e terminação de processos e a 
+comutação de contexto.  
+ 
+O trabalho será descrito dum modo geral para que haja uma grande variedade de 
+interpretações e implementações possíveis!  
+ 
+Faz parte do seu trabalho inventar falhas na descrição do simulador e esclarecê -los no 
+relatório do trabalho e apresentação.  
+ 
+DESCRIÇÃO : ESCALONAMENTO  
+ 
+Neste projeto  criará um simulador de processos e implementar á vários  algoritmo s de 
+escalonamento .  
+ 
+Pode usar apenas C, C++,  Java,  Rust ou Ocaml para desenvolver a sua aplicação.  
+ 
+• Deverá desenvolver o seu código d uma forma modular . 
+• Cada elemento  do grupo deve rá criar uma conta individu al no gitlab/github. Um 
+membro do grupo deverá  criar o projeto  inicial  e partilhar  com os outros membros do 
+seu grupo e com os professores.  
+• Deverão usar um Gestor de Compilação (build tool):  make  para C/C++,  
+Ant/Maven /Gradle  para Java  e dune  para Ocaml , cargo  para Rust  etc. 
+ 
+Será descrito aqui em baixo o esboço d o simulador. O seu simulador poderá ser muito mais 
+interessante incluindo por exemplo a simula ção da  chegada dinâmica de novos processos 
+usando algum mecanismo aleatório etc. Deverá usar a sua imaginação!  
+ 
+Utilize o fórum  de discussão da disciplina para colocar perguntas/dúvidas/comentários e 
+trocar opiniões com colegas.  
+ 
+ 
+ 
+ 
+Sistemas Operativos 20 26 
+ 
+Page 2 of 9 
+ 
+Simulação dum Processo  
+ 
+Cada processo no simulador consiste na execução dum programa que permite pouco 
+operaçoes, inlcuindo atualiza r o valor dum a única variável  do tipo inteiro.  
+ 
+O estado ( ou contexto ) dum processo consiste no valor deste inteiro e o s valor es dos 
+parametros ncvessários para executar o programa nomeadamente:  do seu contador do 
+programa  (PC) , ficheirodo programa, o número de identificação do processo (pid)  o 
+identificador do processo progenitor  (ppid) , a sua prioridade , prazo temporal etc. 
+ 
+O processo gestor tem identificador  terá o identificador 0  
+ 
+As instruções dum processo são executadas 1 por unidade do tempo  de simulação  
+ 
+Existem 7 tipos de instrução  
+ 
+• M n -   mudar o valor da variável para o valor n  
+• A n -  adicionar o valor n à variável  
+• S n -  subtrair  
+• B -  Bloquear este processo  
+• T - Terminar este processo  
+• C n -  Criar um  processo ( uma cópia do velho) - o processo filho executa logo a 
+seguir esta instrução enquanto o pai executa  n instruções a partir desta  (um salto)  
+• L filename - Limpar  o programa atual  e substituir po r um programa novo no ficheiro 
+“filename ” (max 1 5 caracteres) - Terá de carregar o novo programa em memória se 
+for necessário  (quer dizer pode ter de guardar este tipo de informação)  
+ 
+Exemplo_  
+ 
+ 
+ 
+ 
+             
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+Exemplo de 3 programas:  Da esquerda à direita, o s ficheiros : p1.prg, filho1.prg  
+e filho2.pr g com 11 , 3 e 4  instruções  respetivamente.  
+ 
+Repare que o programa p1.prg vai lançar  dois novos pr ocessos  através da instrução C 
+seguido por L (fork e exec em linux!!) carregando por exemplo os ficheiros filho1.prg  e 
+filho2.prg  
+Neste exemplo , num dado momento , podemos ter 3 ou mesmo 4  processos a correr 
+concorrentementeM 100  
+A 19  
+A 20  
+S 12 
+A 1 
+A 4 
+C 2 
+L filho1  
+C 2 
+L filho2  
+T M 200  
+A 19  
+T M 300  
+S 12 
+A 5 
+T 
+Sistemas Operativos 20 26 
+ 
+Page 3 of 9 
+ 
+Modelo de Mem oria 
+ 
+Os programas em execução devem ser guardados num único array “memory” (cada posição 
+dum array guardará uma instrução) que represente a memória do sistema:  
+ 
+Exemplo: C  
+typedef struct { char ins; int n; char nome[1 5]; } instruction;  
+intruction [1000] memory;  
+ 
+Exemplo usando o exemplo anterior:  
+ 
+Memory[0] = { ‘M’, 100, Null  } 
+Memory[1] = { ‘A’,    19, Null  } 
+.. 
+Memory [7] = { ‘L’, 0, “filho1” }  
+... 
+Memory[11]  = {‘M’,200,Null  }  
+Memory[12]  = {‘A’,   19,Null   }  
+Memory[13]  = {‘T’,     0,Null   }  
+Memory[14]  = {‘M’,300,Null  }  
+Memory[15]  = {‘S’,   12,Null   }  
+Memory[16]  = {‘A’,    5,Null   }  
+Memory[17]  = {‘T’,    0,Null   }  
+ 
+Nota que terá de gerir esta estrutura de dados – por exemplo quando um programa termina 
+deverá anular as  posições  de memória  usados (usar memcpy  ou uma instrução em 
+branco/dummy) e quando se lança um novo processo tera que ver se o programa respetivo  já 
+está em memória  e se se não estiver terá que procurar um “slot” para ele – como tem apenas 
+1000 posiçoes pode ser necessário  fazer um processo de defragmentação e/ou usar um 
+sistema de alocação de memória  
+ 
+Sistemas Operativos 20 26 
+ 
+Page 4 of 9 
+ 
+Process Control Block  
+ 
+Cada programa em execução (processo) necessitará  uma estrutura de dados para o controlar . 
+ 
+Por exemplo para  guardar o nome do programa, o endereço d a primeira instrução , o valor da 
+“variável ”, o número  do processo (PID), o PPID, prioridade, Program Counter PC, estado, 
+… etc etc  
+ 
+Exemplo para 50 programas cuja soma de instruções é menor ou igual a 1000  
+ 
+typedef struct { char nome, int  start; ….. } PCB  
+ 
+Exemplo usando o exemplo anterior:  
+ 
+PCB[0] = { “progenitor”, 0 }  
+PCB[1] = { “filho1”, 11} – o programa  anterior P1 tinha 11 instruções  
+PCB[2] = { “filho2”, 14 } – o programa anterior filho 1 tinha 3 instruções  etc 
+ 
+PCB[0]  = ..exemplo..  
+program a=“progenitor” , start=0  
+PID = 1   
+PPID 0  
+PC = 3 ( a próxima  instrução a executar é  S 12 ) 
+Prioridade = 4  
+Estado= 2 (→blocked ) 
+etc 
+O Gestor de Processos  
+ 
+Inicialmente será dado a esta função uma lista de programas a correr (ficheiro plan.txt)  e os 
+tempos quando terá que os criar (temp o de chegada) e inserir na fila de processos prontos a 
+executar.   
+ 
+Esta função a seguir leia comandos dum ficheiro “ control.txt” ou do stdin  (para debugging)  
+ 
+E :  O simulador executará um programa para um máximo de N unidades de tempo (o  
+      Time Quantum terá que ser definido  globalmente ) 
+I :   Interrompa o processo em execução e bloquei -o 
+D : Execute o escalonador de longo prazo  (que possa desbloquear processos )  
+R : Chamar a função de Reportagem par a imprimir  estatísticas  
+T : Terminação do Simulador e Imprimir Estatísticas Globais (turnaround etc)  
+ 
+Ao terminar o simulador deverá imprimir  sempre as estatísticas  globais.  
+ 
+Exemplo d um ficheiro plan.txt  
+ 
+progenitor.prg  0 
+progenitor.prg  20 
+filho1.org    30 
+ 
+Sistemas Operativos 20 26 
+ 
+Page 5 of 9 
+ 
+Exemplos do ficheiro control.txt / ou stdin  
+ 
+E 
+E 
+ 
+Exemplos do ficheiro control.txt /ou stdin  
+ 
+I 
+E 
+R 
+E 
+ 
+Também pode executar o escalonador de longo periodicamente , executar sempre, existem 
+muitas possibilidades.  
+ 
+Sistemas Operativos 20 26 
+ 
+Page 6 of 9 
+ 
+FLUXOGRAMA SIMPLIFI CADO DO SIMULADOR  
+ 
+ 
+ 
+ 
+Criar uma !  
+ 
+ 
+ 
+ 
+   
+ 
+Estruturas de Dados da Função Gestor . 
+ 
+O gestor terá que manter as seguintes estruturas de dados :  
+• Tempo , CPU, PcbTabela , Prontos,  Bloqueados , e RunningState .  
+o Tempo  : valor inteiro ( variável  global) inicializado para zero  
+o CPU: Program Counter ( variável  global) do processo em execução  
+o PcbTabela – Array /lista/fila com um entrada para cada processo em 
+execução. Conterá informação necessária para executar um processo (PC etc)  
+o Prontos – Fila de processos prontos a executar (fila ou fila de prioridade etc)  
+o Bloqueados  - Fila de processos bloqueados  
+o RunningState   O índice do PCBTabela do processo em execução.  PID do 
+processo em execução. PC do processo  
+Repare que a comutação do contexto envolve essencialmente a manipulação do PC - temos 
+que guardar o valor atual  do PC do processo a ser retirado do CPU e carregará o novo valor 
+do PC depois de executar o escalonador do curto prazo.  
+ 
+Assume que : as operações do sistema operativo/simulador são instantâneas . 
+ 
+Sistemas Operativos 20 26 
+ 
+Page 7 of 9 
+ 
+ 
+A Função “Execução”  
+ 
+Deverá “executar” um processo durante um time quantum de N unidades do tempo (menos 
+que o processo termine/bloquei etc).  
+ 
+Função Do Escalonamento Do Curto Prazo  
+ 
+Deverá implementar várias políticas / algoritmos de escalonamento  incluindo  
+ 
+FCFS   
+Priority  o PCB vai precisar de saber a prioridade ..  mais uma informação a 
+adicionar ao ficheiro plan.txt  
+SJFS  repare que não há loops – sabemos quanto tempo vai durar cada processo  
+ 
+Devem tambem  implementar os algoritmos  para tempo  real com processos periódicos.  
+• Rate Monotonic / EDF  
+ 
+NOTA IMPORTANTE : O escalonamento é preemptivo  mas é relativamente trivial incluir 
+uma opção para lidar com o caso de escalonamento ser não preemptivo.  
+ 
+Função Do Escalonamento Do Longo Prazo  
+ 
+Esta função deverá varrer a fila de processo bloqueados e muda d a fila um ou mais d os 
+processos  bloqueados  para a fila pronta  ..  
+ 
+Um processo pode ser  desbloqueado a partir dum processo aleatório .  
+Poderá usara a função  rand()  para escolher uma função para desbloquear  (Pode usar alguma 
+distribuição  probabilística  (normal, poisson, exponenetial etc) )  
+ 
+Função  Do Reportagem.  
+ 
+A função do "Report" imprime o estado do sistema no stdout.  Exemplo em Baixo  
+TEMPO ACTUAL: tempo  
+  
+PROCESSO EM EXECUÇÃO:  
+pid, ppid, prioridade, valor  da variavel , tempo da iniciação , Tempo do CPU usado  etc etc  
+  
+PROCESS0S BLOQUEADOS:  
+Fila dos processos  
+pid, ppid, prioridade, valor, tempo da iniciação , Tempo do CPU usado  
+...  
+pid, ppid, prioridade, valor, tempo da iniciação , Tempo do CPU usado  
+  
+PROCESSOS PRONTOS A EXECUTAR  
+Fila dos processos  
+pid, ppid, prioridade, valor, tempo da iniciação , Tempo do CPU usado...  
+..... 
+pid, ppid, prioridade, valor, tempo da iniciação , Tempo do CPU usado...  
+ 
+PROCESSOS TERMINADOS  
+pid, ppid, prioridade, valor, tempo da iniciação , tempo do fim, Tempo do CPU usado  
+.. 
+pid, ppid, prioridade, valor, tempo da iniciação , tempo do fim, Tempo do CPU usado  
+Sistemas Operativos 20 26 
+ 
+Page 8 of 9 
+ 
+ 
+ 
+ASPETOS  IMPORTANTES  
+• O Projeto  tem que compilar e executar corretamente  num sistema operativo POSIX 
+Linux /MacOS /Windows Bash Sub System  e a partir da linha de comando.  
+• O trabalho consiste no código fonte, ficheiros de dados, Build Tool file (obrigatório ) 
+(Makefil e ou Ja va Build File)  e um relatório.  
+• O relatório deverá incluir um breve resumo e explicação do funcionamento do programa  
+e os algoritmos implementados, exemplos da execução do programa  e verificação com 
+resultados teóricos. Deverá destacar  o trabalho realizado  pro cada elemento  do grupo e  
+incluir o url do projeto no gitlab/github . 
+• Não deve ser  necessário incluir código no relatório  apenas os protótipos das funções 
+usadas.  
+• Prazos  
+• Entregar  24 de maio .  Entregará (uma vez por grupo) o trabalho final no Moodle.  
+Um ficheiro compactado (zip/tar) com o código fonte/makefile/dados e ficheiro 
+(doc/pdf) do relatório.  
+• Apresentação di as xx 
+ 
+INSCRIÇÃO DO GRUPO  
+ 
+Grupos de minimo  2 e maximo de  4 alunos  :  Inscrição usando este formulário  (NotYet)  
+ 
+ 
+PROGRAMAÇÃO - HINTS 
+ 
+Muitos livros e sites da Internet disponibilizam código para implementar estruturas de dados 
+como filas (FIFO) e  filas de prioridades  etc. utiliz am à vontade  .. desde que inclua as 
+referências!  
+ 
+ 
+OPCIONAL:  MEMORIA   
+ 
+• Define -se um valor para a quantidade total de memória  e para as suas partições.  
+• A primeira linha de cada programa especificará  o tamanho inicial de “memoria ” 
+necessári a - um valor qualquer independente de número  de instruções.  
+• Sendo assim - antes de colocar um programa em execução (estado ready) 
+executaremos um algoritmo de Gestão de Memória  para saber se existe memória  
+suficiente.  
+ 
+GIT  
+ 
+Do WikiPedia  
+Sistemas Operativos 20 26 
+ 
+Page 9 of 9 
+ 
+ 
+Git pronuncia -se /git/ (ou pronuncia -se /djit/ em inglês britânico) é um sistema de controle 
+de versões distribuído, usado principalmente no desenvolvimento de software, mas pode ser 
+usado para registrar o histórico de edições de qualquer tipo de arquivo. O Git foi 
+inicialmente projetado e desenvolvido por Linus Torvalds para o desenvolvimento do kernel 
+Linux, mas foi adotado por muitos outros projetos.  
+ 
+• Videos :  https://git -scm.com/documentation  
+ 
+• The simple guide for getting started with git  :  http://rogerdudler.github.io/git -guide/  
+ 
+• Git Quick Reference - http://jonas.nitro.dk/git/quick -reference.html  
+ 
+• Git the book (Em Português) https://git -scm.com/book/pt -br/v2  
+ 
+Tem que usar git – no momento da apresentação verificaremos as contribuições de cada 
+elemento do grupo ! Se não usar e não fizeram nenhum  commit é como não estivesse parte 
+do grupo.  
+ 
+Devem adicionar  Professor  ao seu projeto . 
+ 
+Usar de preferência gitlab   (podem criar conta aqui https://gitlab.com/    ou para quem sabe  
+..montar e usar um servidor pessoal ou duma outra entidade)  
+ 
+As contas gitlab do Professor a usar será disponibilizados  no Moodle  
+ 
+Qualquer divida ou esclarecimento .. usar o fórum  da disciplina !  
+ 
+Não sub -estimar o esforço necessário para completar este projecto – a dificuldade principal 
+é  começar   ! 
+ 
+ 
+Agradecimentos  
+ 
+Este trabalho é inspirado dum trabalho propost o pelo Prof essor  A.S.Tanenbaum .  
+No entanto este trabalho é bastante diferente.  
+Não usam soluções deste trabalho original que podem encontrar na Internet – tem de usar a 
+definição descrita neste enunciado.  
+ 
+ 
