@@ -1,3 +1,0 @@
-procA.prg 0
-procB.prg 0
-procC.prg 0
